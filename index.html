@@ -8,6 +8,31 @@
 <meta name="description" content="ورشة السيارات التعليمية: مختبر افتراضي ثلاثي الأبعاد لطلاب ميكانيك المركبات. حساسات، منظومات، فك وتركيب، أعطال، وقيادة.">
 <title>ورشة السيارات التعليمية | مختبر ميكانيك المركبات ثلاثي الأبعاد</title>
 <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 64 64'%3E%3Crect width='64' height='64' rx='14' fill='%232563eb'/%3E%3Ctext x='32' y='44' font-size='34' text-anchor='middle'%3E%F0%9F%94%A7%3C/text%3E%3C/svg%3E">
+<script>/* مراقبة الأخطاء على الشاشة: أي خطأ JavaScript أو ملف ما انحمّل أو وعد (Promise) مرفوض يطلع كنص واضح مع الملف والسطر والنص. وبدون أخطاء: عدّاد ثواني بشاشة التحميل. */
+(function(){var list=[],more=0,box=null,hidden=false,iv=0;
+function short(u){try{var p=new URL(u,location.href).pathname.split("/").filter(Boolean);return p.slice(-2).join("/")||String(u)}catch(e){return String(u||"?")}}
+function where(f,l,c){var s=f?short(f):"(ملف غير معروف)";if(l)s+=":"+l+(c?":"+c:"");return s}
+function loading(){var l=document.getElementById("load");return !!(l&&!l.classList.contains("hidden"))}
+function stackLoc(st){var m=/((?:https?:)?\/\/[^\s()]+?):(\d+):(\d+)/.exec(String(st||""));return m?{f:m[1],l:m[2],c:m[3]}:null}
+var KIND={js:"خطأ برمجي (JavaScript)",file:"ملف ما انحمّل",promise:"وعد مرفوض (Promise)"};
+function line(label,val,ltr){var d=document.createElement("div");d.appendChild(document.createTextNode(label+" "));var b=document.createElement("bdi");if(ltr)b.setAttribute("dir","ltr");b.style.cssText="white-space:pre-wrap;word-break:break-word;color:#fff";b.textContent=val;d.appendChild(b);return d}
+function render(){if(!list.length)return;if(!box){box=document.createElement("div");box.id="errScreen";box.setAttribute("dir","rtl");(document.body||document.documentElement).appendChild(box)}
+var full=loading();box.style.cssText="position:fixed;left:0;right:0;top:0;"+(full?"bottom:0;":"max-height:70vh;")+"z-index:2147483647;box-sizing:border-box;overflow:auto;padding:14px 16px;background:#1b1112;color:#ffdad5;border-bottom:4px solid #e53935;font:700 15px/1.7 Tajawal,system-ui,sans-serif;text-align:right;display:"+(hidden?"none":"block");
+box.textContent="";var h=document.createElement("div");h.style.cssText="font-size:19px;color:#ff8a80;margin-bottom:4px";h.textContent="⚠️ صار خطأ في اللعبة";box.appendChild(h);
+var hint=document.createElement("div");hint.style.cssText="opacity:.8;margin-bottom:8px";hint.textContent="صوّر هالشاشة وأرسلها. أول خطأ هو الأهم.";box.appendChild(hint);
+list.forEach(function(e,i){var w=document.createElement("div");w.style.cssText="border-top:1px solid #4a2a2c;padding:8px 0";var t=document.createElement("div");t.style.cssText="color:#ffb4a9";t.textContent=(i+1)+") "+KIND[e.kind]+(e.n>1?" ×"+e.n:"");w.appendChild(t);w.appendChild(line("الملف:",e.where,true));w.appendChild(line("الخطأ:",e.msg,true));box.appendChild(w)});
+if(more){var m=document.createElement("div");m.style.opacity=".8";m.textContent="و"+more+" أخطاء ثانية مثلها.";box.appendChild(m)}
+if(!full){var x=document.createElement("button");x.type="button";x.textContent="✕ إخفاء";x.style.cssText="margin-top:8px;padding:6px 14px;border:0;border-radius:8px;background:#e53935;color:#fff;font:700 14px Tajawal,system-ui,sans-serif;cursor:pointer";x.onclick=function(){hidden=true;render()};box.appendChild(x)}
+if(!iv)iv=setInterval(render,1000)}
+function add(kind,file,ln,col,msg){msg=String(msg==null?"":msg).slice(0,400);var key=kind+"|"+file+"|"+ln+"|"+msg;for(var i=0;i<list.length;i++)if(list[i].key===key){list[i].n++;render();return}
+if(list.length>=8){more++;hidden=false;render();return}list.push({key:key,kind:kind,where:where(file,ln,col),msg:msg,n:1});hidden=false;render()}
+function missing(){try{return performance.getEntriesByType("resource").filter(function(r){return r.responseStatus>=400})}catch(e){return[]}}
+addEventListener("error",function(e){var t=e.target;if(t&&t!==window&&(t.src||t.href)){
+if(t.type==="module"){/* المتصفح يبلّغ عن السكربت الرئيسي مو الملف الناقص: نسأل سجل الموارد وش الملفات اللي ردّت بخطأ */var u=t.src;setTimeout(function(){var m=missing();if(m.length)m.forEach(function(r){add("file",r.name,0,0,"تعذّر تحميل الملف (الرد "+r.responseStatus+")")});else add("file",u,0,0,"تعذّر تحميل الملف أو أحد الملفات اللي يحتاجها")},50);return}
+add("file",t.src||t.href,0,0,"تعذّر تحميل الملف");return}
+add("js",e.filename||"",e.lineno,e.colno,e.message||(e.error&&e.error.message)||"خطأ غير معروف")},true);
+addEventListener("unhandledrejection",function(e){var r=e.reason,p=stackLoc(r&&r.stack);add("promise",p?p.f:"",p?p.l:0,p?p.c:0,(r&&r.message)||String(r))});
+var t=setInterval(function(){var l=document.getElementById("load"),s=document.getElementById("ldSec");if(s&&l&&!l.classList.contains("hidden"))s.textContent=Math.floor(performance.now()/1000);else if(document.readyState!=="loading")clearInterval(t)},1000)})();</script>
 <link rel="stylesheet" href="./vendor/tajawal/tajawal.css">
 <style>:root{--bg:#070c16;--panel:#0d1526;--card:#111b30;--card2:#16223b;--line:#22314d;--txt:#e7eef8;--mut:#8fa2bf;--acc:#38bdf8;--acc2:#f59e0b;
  --learn:#3b82f6;--sys:#14b8a6;--work:#22c55e;--fix:#f97316;--drive:#e11d48;--quiz:#a855f7;--mc:var(--learn);--build:#22c55e;
@@ -441,8 +466,8 @@ body.L-side:not(.closed) #side{max-width:calc(100vw - var(--railW) - var(--pw) -
 <div class="modal hidden" id="settings"><div class="mb" id="setBody"></div></div>
 <div class="modal hidden" id="garage"><div class="mb" id="garBody"></div></div>
 <div class="modal hidden" id="about"><div class="mb" id="aboutBody"></div></div>
-<div id="load">⏳ لحظة، نجهز الورشة…</div>
-<script>setTimeout(function(){var l=document.getElementById("load");if(l&&!l.classList.contains("hidden"))l.innerHTML="⚠️ تأخر التحميل.<br>تأكد من الإنترنت وافتح الصفحة مرة ثانية.";},30000);</script>
+<div id="load">⏳ اللعبة تحمّل، انتظر… <b id="ldSec">0</b> ث</div>
+<script>setTimeout(function(){var l=document.getElementById("load");if(l&&!l.classList.contains("hidden"))l.insertAdjacentHTML("beforeend","<br>⚠️ تأخر التحميل.<br>تأكد من الإنترنت وافتح الصفحة مرة ثانية.");},30000);</script>
 <script src="./vendor/lucide@0.460.0/dist/umd/lucide.min.js"></script>
 <script type="importmap">{"imports":{"three":"./vendor/three@0.160.0/build/three.module.js","three/addons/":"./vendor/three@0.160.0/examples/jsm/"}}</script>
 <script type="module" src="./app.js"></script>
