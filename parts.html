@@ -1,0 +1,106 @@
+<!doctype html>
+<html lang="ar" dir="rtl">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<title>مكتبة القطع | ورشة السيارات</title>
+<link rel="icon" href="data:,">
+<link rel="stylesheet" href="./vendor/tajawal/tajawal.css">
+<style>
+:root{--bg:#1f2328;--card:#2b2f34;--line:#3a3f46;--txt:#f1f1ef;--mut:#a9adb3;--or:#e8711f;--ok:#3fa36b;--est:#c9a043;--tmp:#c0392b}
+*{box-sizing:border-box}html,body{margin:0;height:100%;background:var(--bg);color:var(--txt);font-family:"Tajawal","Segoe UI",Tahoma,sans-serif}
+body{display:grid;grid-template-columns:1fr minmax(320px,38%);height:100vh;overflow:hidden}
+body.batch{grid-template-columns:1fr}body.batch aside{display:none}
+#view{position:relative;background:#eceae6;overflow:hidden}
+#c{width:100%;height:100%;display:block;touch-action:none}
+.tools{position:absolute;left:12px;bottom:12px;display:flex;gap:6px;direction:rtl;flex-wrap:wrap}
+.tools button,.tools select{font-family:inherit;font-weight:700;font-size:13px;border:1px solid #c9c6bf;background:#fff;color:#222;border-radius:10px;padding:7px 12px;cursor:pointer}
+.tools button.on{background:var(--or);border-color:var(--or);color:#fff}
+.scale{position:absolute;right:14px;bottom:14px;color:#333;font-size:12px;font-weight:700;text-align:center}
+.scale i{display:block;height:6px;background:#333;margin-top:3px}
+.lbl{position:absolute;transform:translate(-50%,-100%);background:#fff;color:#1d1e21;border:1px solid #cfccc5;border-radius:8px;padding:3px 8px;font-size:13px;font-weight:800;white-space:nowrap;text-align:center;line-height:1.35}
+.lbl small{display:block;font-weight:700;font-size:11px;color:#555}.lbl small.t{color:var(--tmp)}
+.btitle{position:absolute;top:12px;right:14px;color:#1d1e21;font-weight:800;font-size:18px}
+aside{overflow:auto;padding:16px 18px 24px;border-right:1px solid var(--line)}
+h1{font-size:21px;margin:0}h1 small{display:block;font-size:13px;color:var(--mut);font-weight:500;margin-top:2px;direction:ltr;text-align:right}
+.tag{display:inline-block;font-size:11px;font-weight:700;padding:2px 8px;border-radius:7px;background:#3a3f46;margin:8px 0 0 4px}.tag.temp{background:var(--tmp);color:#fff}
+.sec{margin-top:14px}.sec h2{font-size:14px;color:var(--or);margin:0 0 6px}
+.sec p,.sec li{font-size:13.5px;line-height:1.7;color:#dcdcda;margin:0}
+.sec ul{margin:0;padding-inline-start:18px}
+table{width:100%;border-collapse:collapse;font-size:13px}td{padding:5px 4px;border-bottom:1px solid var(--line);vertical-align:top}td:last-child{white-space:nowrap}
+.b{font-size:10.5px;font-weight:800;padding:1px 6px;border-radius:6px;color:#111}.b.cat{background:var(--ok)}.b.est{background:var(--est)}
+.ref{display:block;width:100%;border-radius:10px;background:#fff;margin-top:6px}
+.chk{font-size:12.5px;background:#23272c;border:1px solid var(--line);border-radius:10px;padding:8px 10px;direction:rtl}
+.chk b.okk{color:#6fd39b}.chk b.bad{color:#ff7a6b}
+.warn{font-size:12.5px;background:#3a2422;border:1px solid #7a3a33;border-radius:10px;padding:8px 10px;line-height:1.6;margin-top:10px}
+.note{font-size:11.5px;color:var(--mut);margin-top:10px;line-height:1.6}
+</style>
+</head>
+<body>
+<div id="view"><canvas id="c"></canvas><div id="labels"></div>
+  <div class="tools"><select id="sel" aria-label="اختر القطعة"></select><button id="bHi" class="on">تفصيل عالي (الطاولة)</button><button id="bLo">تفصيل خفيف (العالم)</button><button id="bSpin" class="on">لف تلقائي</button><button id="bBase">من تحت</button></div>
+  <div class="scale" id="scale"><span id="scaleTxt">50 مم</span><i id="scaleBar"></i></div>
+</div>
+<aside id="card"></aside>
+<script type="importmap">{"imports":{"three":"./vendor/three@0.160.0/build/three.module.js","three/addons/":"./vendor/three@0.160.0/examples/jsm/"}}</script>
+<script type="module">
+import * as THREE from 'three';
+import {OrbitControls} from 'three/addons/controls/OrbitControls.js';
+import {RoomEnvironment} from 'three/addons/environments/RoomEnvironment.js';
+import {LIB,BATCHES,buildPart,checkPart} from './parts.js';
+const Q=new URLSearchParams(location.search), batch=Q.get('batch'), id=Q.get('id')||'oilFilter', P=LIB[id];
+const cv=document.getElementById('c'), R=new THREE.WebGLRenderer({canvas:cv,antialias:true,preserveDrawingBuffer:true}); R.setPixelRatio(Math.min(2,devicePixelRatio)); R.outputColorSpace=THREE.SRGBColorSpace; R.toneMapping=THREE.ACESFilmicToneMapping; R.shadowMap.enabled=true;
+const S=new THREE.Scene(); S.background=new THREE.Color(0xeceae6); S.environment=new THREE.PMREMGenerator(R).fromScene(new RoomEnvironment(),0.04).texture;
+const cam=new THREE.PerspectiveCamera(30,1,0.01,20);
+const ctl=new OrbitControls(cam,cv); ctl.enableDamping=true; ctl.autoRotate=!batch; ctl.autoRotateSpeed=1.6;
+const key=new THREE.DirectionalLight(0xffffff,1.6); key.position.set(0.4,0.8,0.5); key.castShadow=true; key.shadow.mapSize.set(2048,2048); S.add(key,key.target, new THREE.HemisphereLight(0xffffff,0xb5b1aa,0.75));
+// إضاءة استوديو من تحت ومن الجنب (مثل لوحات المرجع: كل الوجوه مضاءة)
+const under=new THREE.DirectionalLight(0xffffff,1.1); under.position.set(-0.2,-0.8,0.3); const rim=new THREE.DirectionalLight(0xffffff,0.6); rim.position.set(-0.6,0.3,-0.5); S.add(under,rim);
+const floor=new THREE.Mesh(new THREE.PlaneGeometry(6,6),new THREE.ShadowMaterial({opacity:0.18})); floor.rotation.x=-Math.PI/2; floor.receiveShadow=true; S.add(floor);
+// يضبط الكاميرا والظل على حجم الشي المعروض
+function frame(obj,dir=new THREE.Vector3(0.62,0.48,0.74)){ const b=new THREE.Box3().setFromObject(obj), c=b.getCenter(new THREE.Vector3()), r=b.getBoundingSphere(new THREE.Sphere()).radius; ctl.target.copy(c); cam.position.copy(c).add(dir.normalize().multiplyScalar(r/Math.sin(cam.fov*Math.PI/360)*1.5/(+Q.get('zoom')||1))); ctl.target.y-=r*0.12; ctl.minDistance=r*1.1; ctl.maxDistance=r*12; const sc=key.shadow.camera; sc.left=sc.bottom=-r*1.6; sc.right=sc.top=r*1.6; sc.near=0.01; sc.far=r*8+2; key.position.copy(c).add(new THREE.Vector3(0.4,0.8,0.5).normalize().multiplyScalar(r*3)); key.target.position.copy(c); sc.updateProjectionMatrix(); return r; }
+// قائمة القطع
+const sel=document.getElementById('sel'); sel.innerHTML=Object.entries(LIB).map(([k,v])=>`<option value="${k}" ${k===id&&!batch?'selected':''}>${v.ar}${v.status==='temp'?' (مؤقتة)':''}</option>`).join('')+Object.keys(BATCHES).filter(b=>b>0).map(b=>`<option value="batch:${b}" ${batch==b?'selected':''}>— الدفعة ${b} مجمّعة —</option>`).join('');
+sel.onchange=()=>{ const v=sel.value; location.search=v.startsWith('batch:')?'?batch='+v.slice(6):'?id='+v; };
+let part=null, lod='high', barMM=50; const labels=[];
+const sb=document.getElementById('scaleBar'), st=document.getElementById('scaleTxt');
+if(batch){
+  // صفحة الدفعة: كل القطع جنب بعض بمقاسها الحقيقي + اسم كل قطعة ومصدرها
+  document.body.classList.add('batch'); ['bHi','bLo','bSpin','bBase'].forEach(b=>document.getElementById(b).style.display='none');
+  const ids=BATCHES[batch], grp=new THREE.Group(); let x=0; const gap=0.07;
+  ids.forEach(k=>{ const g=buildPart(THREE,k,'high'); const b=new THREE.Box3().setFromObject(g), w=b.max.x-b.min.x; g.position.x=x-b.min.x; g.position.z=-(b.min.z+b.max.z)/2; grp.add(g); const L=LIB[k], el=document.createElement('div'); el.className='lbl'; el.innerHTML=`${L.ar}<small class="${L.status==='temp'?'t':''}">${L.status==='temp'?'مؤقتة — بدون مرجع':'مرجع '+L.ref}</small>`; document.getElementById('labels').appendChild(el); labels.push({el,obj:g,top:b.max.y,lift:(labels.length%2)*46}); x+=w+gap; });
+  grp.position.x=-x/2+gap/2; S.add(grp); part=grp; frame(grp,new THREE.Vector3(0,0.55,1)); barMM=100;
+  // صف عريض: نقرّب الكاميرا لين العرض يعبّي الشاشة
+  const fit=()=>{ const hf=2*Math.atan(Math.tan(cam.fov*Math.PI/360)*cam.aspect), d=(x/2)/Math.tan(hf/2)*1.12; cam.position.copy(ctl.target).add(new THREE.Vector3(0,0.62,1).normalize().multiplyScalar(d)); ctl.target.y=0.05; }; window.__fit=fit; setTimeout(fit,0);
+  const t=document.createElement('div'); t.className='btitle'; t.textContent=`مكتبة القطع — الدفعة ${batch} (تفصيل عالي، مقاس حقيقي)`; document.getElementById('view').appendChild(t);
+}else{
+  function show(l){ if(part){ S.remove(part); part.traverse(o=>o.geometry&&o.geometry.dispose()); } lod=l; part=buildPart(THREE,id,l); S.add(part); document.getElementById('bHi').classList.toggle('on',l==='high'); document.getElementById('bLo').classList.toggle('on',l==='low'); }
+  show('high'); const r=frame(part); barMM=r>0.09?100:(r>0.045?50:20);
+  document.getElementById('bHi').onclick=()=>show('high'); document.getElementById('bLo').onclick=()=>show('low');
+  document.getElementById('bSpin').onclick=e=>{ ctl.autoRotate=!ctl.autoRotate; e.target.classList.toggle('on',ctl.autoRotate); };
+  document.getElementById('bBase').onclick=()=>{ ctl.autoRotate=false; document.getElementById('bSpin').classList.remove('on'); const d=cam.position.distanceTo(ctl.target); cam.position.copy(ctl.target).add(new THREE.Vector3(0.001,-d,0.001)); floor.visible=false; setTimeout(()=>floor.visible=true,4000); };
+  // بطاقة القطعة
+  const chk=checkPart(THREE,id), AX={x:'الطول (X)',y:'الارتفاع (Y)',z:'العرض (Z)'};
+  document.getElementById('card').innerHTML=`
+<h1>${P.ar}<small>${P.en}</small></h1>
+<span class="tag">${P.cat}</span><span class="tag">مستوى ${P.level}: ${P.level===1?'تفكيك كامل بالبراغي':P.level===2?'فك وتركيب كوحدة':'ما ينفتح (مقطع)'}</span>${P.status==='temp'?'<span class="tag temp">مؤقتة — بدون صورة مرجعية</span>':`<span class="tag">مرجع ${P.ref}</span>`}
+${P.status==='temp'?`<div class="warn">${P.note||'مؤقتة.'}</div>`:''}
+<div class="sec"><h2>وظيفتها</h2><p>${P.func}</p></div>
+<div class="sec"><h2>أعراض تلفها</h2><ul>${P.symptoms.map(s=>`<li>${s}</li>`).join('')}</ul></div>
+<div class="sec"><h2>الفك والتركيب</h2><p>${P.tool}</p><p style="margin-top:4px">${P.fasteners}</p></div>
+<div class="sec"><h2>الأبعاد</h2><table>${P.dims.map(d=>`<tr><td>${d.k}</td><td>${d.v}</td><td><span class="b ${d.s}">${d.s==='cat'?'من الكتالوج':'تقديري'}</span></td></tr>`).join('')}</table>${P.note&&P.status!=='temp'?`<p class="note">${P.note}</p>`:''}</div>
+<div class="sec"><h2>فحص النموذج مقابل الأبعاد</h2><div class="chk">${chk.axes.map(a=>`${AX[a.a]}: <b class="${a.ok&&a.lowOk?'okk':'bad'}">${a.got} مم</b> (المطلوب ${a.want}، الخفيف ${a.low})`).join('<br>')}<br>المثلثات: عالي ${chk.tris_high.toLocaleString()} · خفيف ${chk.tris_low.toLocaleString()} · أسفل القطعة y=${chk.minY} مم</div></div>
+${P.refImage?`<div class="sec"><h2>الصورة المرجعية</h2><img class="ref" src="${P.refImage}" alt="الصورة المرجعية"></div>`:''}
+<p class="note">"من الكتالوج" = أبعاد مصنّع تمثيلية من ملف المرجع، مو قياس CAD. "تقديري" = من الصورة أو معرفة عامة. المصدر: ${P.refFile}</p>`;
+  window.__parts={chk,LIB,show,get lod(){return lod;}};
+}
+window.__partsReady=true;
+const tmp=new THREE.Vector3();
+function resize(){ const w=cv.clientWidth,h=cv.clientHeight; R.setSize(w,h,false); cam.aspect=w/h; cam.updateProjectionMatrix(); }
+addEventListener('resize',()=>{resize(); window.__fit&&window.__fit();}); resize(); window.__fit&&window.__fit();
+(function loop(){ requestAnimationFrame(loop); ctl.update(); const d=cam.position.distanceTo(ctl.target), px=barMM/1000/(2*Math.tan(cam.fov*Math.PI/360)*d)*cv.clientHeight; sb.style.width=Math.round(px)+'px'; st.textContent=barMM+' مم';
+  for(const L of labels){ const b=new THREE.Box3().setFromObject(L.obj); tmp.set((b.min.x+b.max.x)/2,b.max.y+0.012,(b.min.z+b.max.z)/2).project(cam); L.el.style.left=((tmp.x+1)/2*cv.clientWidth)+'px'; L.el.style.top=((1-tmp.y)/2*cv.clientHeight-(L.lift||0))+'px'; }
+  R.render(S,cam); })();
+</script>
+</body>
+</html>
