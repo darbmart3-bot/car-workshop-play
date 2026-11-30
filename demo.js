@@ -36,7 +36,7 @@ export function createDemo(c) {
   document.head.appendChild(css);
   const cap = document.createElement('div'); cap.id = 'dmCap'; document.body.appendChild(cap);
   const card = document.createElement('div'); card.id = 'dmCard'; card.innerHTML = '<div class="bx"></div>'; document.body.appendChild(card);
-  card.addEventListener('click', e => { if (e.target === card || e.target.closest('[data-dm="close"]')) closeCard(); });
+  card.addEventListener('click', e => { if (e.target === card || e.target.closest('[data-dm="close"]')) return closeCard(); const lb = e.target.closest('[data-lib]'); if (lb) return showCard(lb.dataset.lib, true); if (e.target.closest('[data-dm="lib"]')) openLibrary(); });
 
   /* ---------- حجم الخط ---------- */
   const FZ = { normal: 1, big: 1.15, bigger: 1.3 };
@@ -58,7 +58,7 @@ export function createDemo(c) {
     const h = ITEMS.held(); if (h) { const l = libOfType(h.type); if (l) return l; }
     return null;
   }
-  function showCard(id) {
+  function showCard(id, fromLib) {
     const L = LIB[id]; if (!L) return false;
     const tmp = L.status !== 'ref';
     card.querySelector('.bx').innerHTML = `<button class="x" data-dm="close" aria-label="سكّر">✕</button>
@@ -66,7 +66,15 @@ export function createDemo(c) {
       <span class="tg">${esc(L.cat || '')}</span><span class="tg ${tmp ? 'tmp' : 'ref'}">${tmp ? 'شكل مؤقت (ما له صورة مرجعية بعد)' : 'من المرجع ' + esc(L.ref || '')}</span>
       <b class="h">وظيفتها</b><div>${L.func || ''}</div>
       ${L.symptoms && L.symptoms.length ? `<b class="h">أعراض تلفها</b><ul>${L.symptoms.map(s => `<li>${s}</li>`).join('')}</ul>` : ''}
-      ${L.note ? `<b class="h">ملاحظة</b><div>${L.note}</div>` : ''}`;
+      ${L.note ? `<b class="h">ملاحظة</b><div>${L.note}</div>` : ''}${fromLib ? '<div style="margin-top:10px"><button class="x" style="float:none;width:auto;padding:0 12px" data-dm="lib">↩ الموسوعة</button></div>' : ''}`;
+    card.classList.add('show'); D.cardOpen = true; return true;
+  }
+  // الموسوعة: كل القطع حسب التصنيف، وكل وحدة تفتح بطاقتها (بدون صور مرجعية)
+  function openLibrary() {
+    const groups = {}; Object.entries(LIB).forEach(([id, L]) => { const g = String(L.cat || 'أخرى').split('/')[0].trim(); (groups[g] = groups[g] || []).push([id, L]); });
+    card.querySelector('.bx').innerHTML = `<button class="x" data-dm="close" aria-label="سكّر">✕</button><h3>📚 الموسوعة</h3><div style="opacity:.75;margin-bottom:6px">${Object.keys(LIB).length} قطعة وعدة. اضغط أي وحدة تشوف بطاقتها.</div>` +
+      Object.entries(groups).map(([g, list]) => `<b class="h">${esc(g)}</b><div style="display:flex;flex-wrap:wrap;gap:6px">${list.map(([id, L]) => `<button data-lib="${id}" style="font:600 calc(13px * var(--fz,1)) Tajawal,sans-serif;border:1px solid #d9d4c8;background:#fff;border-radius:8px;padding:5px 9px;cursor:pointer">${esc(L.ar)}${L.status !== 'ref' ? ' <span style="color:#c62828">•</span>' : ''}</button>`).join('')}</div>`).join('') +
+      '<div style="margin-top:10px;font-size:.85em;opacity:.75"><span style="color:#c62828">•</span> = شكل مؤقت (ما له صورة مرجعية بعد)</div>';
     card.classList.add('show'); D.cardOpen = true; return true;
   }
   function closeCard() { card.classList.remove('show'); D.cardOpen = false; }
@@ -202,5 +210,5 @@ export function createDemo(c) {
     if (W.on) { D.infoT = (D.infoT || 0) - dt; if (D.infoT <= 0) { D.infoT = 0.25; ib.classList.toggle('on', !!libOfTarget()); } }
   }
 
-  return Object.assign(D, { update, startTour, endTour, goStop, showCard, closeCard, cardForTarget, libOfTarget, report, reportText, handover, handoverChecks, setFont, STOPS, squeal });
+  return Object.assign(D, { update, startTour, endTour, goStop, showCard, openLibrary, closeCard, cardForTarget, libOfTarget, report, reportText, handover, handoverChecks, setFont, STOPS, squeal });
 }

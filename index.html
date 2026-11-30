@@ -250,7 +250,14 @@ ul.ls,ol.ls{margin:6px 0;padding-right:18px;font-size:13.5px;line-height:1.8}
 @media (max-width:560px){ .modes{grid-template-columns:1fr 1fr} }
 @media (max-height:500px){ .overlay .box{max-width:760px} .modes{grid-template-columns:repeat(6,1fr);font-size:11px} .modes div{padding:7px} .overlay p{font-size:13px;line-height:1.6} .overlay h2{font-size:22px} }
 .hint{font-size:12px;color:#7d8a97;margin-top:10px;line-height:1.7}
-.modal{position:fixed;inset:0;z-index:45;background:rgba(0,0,0,.6);display:flex;align-items:flex-end;justify-content:center}
+.pmodes{display:grid;grid-template-columns:repeat(3,1fr);gap:10px;margin:16px 0 10px}
+.pmode{border-radius:16px;padding:14px 10px;text-align:center;color:#e8eef5;background:var(--card2);border:1px solid var(--line);display:flex;flex-direction:column;gap:4px;align-items:center;justify-content:center;min-height:92px;font-family:inherit;cursor:pointer}
+.pmode b{font-size:17px;font-weight:800}.pmode small{font-size:12px;color:#aab6c3;line-height:1.5}
+.pmode.soon{opacity:.55;cursor:not-allowed}.pmode.soon small{font-weight:800}
+.minirow{display:flex;gap:8px;justify-content:center;flex-wrap:wrap;margin-top:4px}
+.minirow button{font-size:13px;font-weight:700;padding:7px 12px;border-radius:10px;background:transparent;border:1px solid var(--line);color:var(--txt)}
+@media (max-width:560px){ .pmodes{grid-template-columns:1fr} .pmode{min-height:64px} }
+.modal{position:fixed;inset:0;z-index:55;background:rgba(0,0,0,.6);display:flex;align-items:flex-end;justify-content:center}
 body.L-side .modal{align-items:center}
 .modal .mb{background:var(--panel);border:1px solid var(--line);border-radius:22px 22px 0 0;width:100%;max-width:540px;padding:14px 14px calc(var(--sab) + 18px);max-height:88vh;overflow:auto}
 body.L-side .modal .mb{border-radius:22px}
@@ -450,19 +457,17 @@ body.L-side:not(.closed) #side{max-width:calc(100vw - var(--railW) - var(--pw) -
     <div class="logo" style="width:64px;height:64px;margin:0 auto;border-radius:18px"><i data-lucide="graduation-cap" style="width:36px;height:36px"></i></div>
     <h2>هلا بك في <span>ورشة السيارات التعليمية</span></h2>
     <p>مختبر افتراضي ثلاثي الأبعاد لطلاب ميكانيك المركبات: 3 سيارات، 12 منظومة، 14 حساس، شغلات فك وتركيب حقيقية على الرافعة، تشخيص أعطال، وقيادة على حلبة تدريب. المعلومات من بحث «نظام وقود البنزين - حساسات السيارات الحديثة».</p>
-    <div class="modes">
-      <div style="--c:var(--learn)"><b>الحساسات</b>مكان كل حساس وإشارته وجرّب بيدك.</div>
-      <div style="--c:var(--sys)"><b>المنظومات</b>12 منظومة: قطعها وشغلها وأعطالها.</div>
-      <div style="--c:var(--work)"><b>فك وركّب</b>الكلتش والسلف والفرامل والحساسات.</div>
-      <div style="--c:var(--fix)"><b>الأعطال</b>شخّص بجهاز الفحص وصلّح.</div>
-      <div style="--c:var(--drive)"><b>القيادة</b>سوق عادي أو أوتوماتيك وجرّب.</div>
-      <div style="--c:var(--quiz)"><b>اختبر</b>أسئلة سريعة قبل المناقشة.</div>
+    <div class="pmodes">
+      <button class="pmode" id="bStart" type="button"><b>🎓 التعليمي</b><small>شرح وتلميحات، ومقاس المفتاح قدامك</small></button>
+      <button class="pmode" id="bFree" type="button"><b>🔧 الحر</b><small>الورشة كاملة بدون تلميحات، تختار العدة بنفسك</small></button>
+      <button class="pmode soon" id="bBuild" type="button" disabled aria-disabled="true"><b>🚗 بناء السيارة</b><small>قريباً</small></button>
     </div>
-    <button class="btn gold" id="bStart" style="font-size:17px;padding:13px 38px">ادخل الورشة</button>
-    <button class="btn sec" id="bTour" style="font-size:15px;padding:10px 26px;margin-top:8px">🎬 جولة العرض</button>
+    <div class="minirow"><button type="button" id="bIntroSet">⚙️ الإعدادات</button><button type="button" id="bIntroLib">📚 الموسوعة</button><button type="button" id="bIntroExit">🚪 الخروج</button></div>
+    <div class="hint hidden" id="warmNote">⏳ نجهّز الرسم بالخلفية… <span id="warmPct"></span></div>
     <div class="hint">الجوال: إصبع يلف، إصبعين يكبّر ويحرك · الكمبيوتر: الماوس يلف، العجلة تكبّر، الزر اليمين يحرك · شغّل الصوت 🔊</div>
   </div>
 </div>
+<div class="overlay hidden" id="bye"><div class="box"><h2>شكراً لك 👋</h2><p>حفظنا شغلك. تقدر تسكّر الصفحة الحين.</p><button class="btn sec" id="bByeBack" type="button">↩ رجوع</button></div></div>
 <div class="modal hidden" id="settings"><div class="mb" id="setBody"></div></div>
 <div class="modal hidden" id="garage"><div class="mb" id="garBody"></div></div>
 <div class="modal hidden" id="about"><div class="mb" id="aboutBody"></div></div>

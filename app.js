@@ -118,7 +118,7 @@ const wslow=(label,t)=>{ const d=Math.round(performance.now()-t); if(d>150&&PREW
 const WARMED=new Set(); let warmChain=Promise.resolve();
 const idle=ms=>new Promise(r=>setTimeout(r,ms));
 function warmClone(o){ let c; if(o.isInstancedMesh){ c=new THREE.InstancedMesh(o.geometry,o.material,1); if(o.instanceColor) c.instanceColor=o.instanceColor; } else if(o.isSprite) c=new THREE.Sprite(o.material); else c=new o.constructor(o.geometry,o.material); c.castShadow=o.castShadow; c.receiveShadow=o.receiveShadow; return c; }
-function warmUi(){ const E=document.getElementById('load'); if(PREWARM.overlay&&E){ if(PREWARM.pending>0){ E.classList.remove('hidden'); E.textContent='⏳ نجهّز الرسم… '+Math.round(PREWARM.progress*100)+'%'; } else { E.classList.add('hidden'); PREWARM.overlay=false; } } const w=document.getElementById('warmPct'); if(w) w.textContent=PREWARM.pending>0?Math.round(PREWARM.progress*100)+'%':''; }
+function warmUi(){ const E=document.getElementById('load'); if(PREWARM.overlay&&E){ if(PREWARM.pending>0){ E.classList.remove('hidden'); E.textContent='⏳ نجهّز الرسم… '+Math.round(PREWARM.progress*100)+'%'; } else { E.classList.add('hidden'); PREWARM.overlay=false; } } const w=document.getElementById('warmPct'); if(w) w.textContent=PREWARM.pending>0?Math.round(PREWARM.progress*100)+'%':''; const wn=document.getElementById('warmNote'); if(wn) wn.classList.toggle('hidden',!(PREWARM.pending>0)); }
 async function warmCompile(){ const tr0=performance.now(); const reps=new Map();
  scene.traverse(o=>{ if(!(o.isMesh||o.isLine||o.isPoints||o.isSprite)||!o.material) return; const m=o.material, mid=Array.isArray(m)?m.map(x=>x.uuid).join('+'):m.uuid;
   const k=mid+'|'+(o.isInstancedMesh?(o.instanceColor?'IC':'I'):o.isLine?'L':o.isPoints?'P':o.isSprite?'S':'M')+(o.receiveShadow?'r':'')+(o.castShadow?'c':'')+(o.geometry&&o.geometry.attributes&&o.geometry.attributes.color?'v':''); if(!reps.has(k)) reps.set(k,o); });
@@ -1650,9 +1650,21 @@ function renderGarage(){ $('#garBody').innerHTML=`<div class="h2"><b>🚗 الك
  <div class="note">كل السيارات فيها نفس المنظومات الـ12. الجيب فيه دفع رباعي (كردان ودفرنس خلفي).</div>`; }
 $('#bCar').onclick=()=>{ AU.init(); AU.click(); renderGarage(); $('#garage').classList.remove('hidden'); };
 $('#garage').onclick=e=>{ if(e.target.id==='garage') return $('#garage').classList.add('hidden'); const t=e.target.closest('[data-g]'); if(!t) return; const g=t.dataset.g; $('#garage').classList.add('hidden'); if(g==='close') return;
- const c=CARS.find(x=>x.id===g); warmGate(()=>{ AU.init(); AU.ok(); if(G.lifted){ G.lifted=false; G.liftY=0; $('#bLift').classList.remove('on'); } stopEngine(); if(!(c.id===cfg.id&&car&&!G.firstPicked)) buildCar(c); G.firstPicked=true; setMode(mode==='build'?'work':mode); /* أول اختيار بعد التحميل لنفس السيارة: هي جاهزة ومسخّنة، ما نعيد بناءها */ setTimeout(()=>{ setHood(true); },500); if(!WALK.firstAuto){ WALK.firstAuto=true; setTimeout(()=>{ if(mode==='learn'&&!WALK.on){ walkOn(); placeAt('start'); } },900); } teach(`${c.emoji} هذي <b>${c.name}</b>: ${c.desc} (${c.driveTxt}).`,'',5000); }); };
-$('#bTour').onclick=()=>{ $('#bStart').onclick(); setTimeout(()=>{ const b=document.querySelector(`[data-g="${cfg.id}"]`); if(b) b.click(); setTimeout(()=>{ DEMO&&DEMO.startTour(); },1300); },300); };
-$('#bStart').onclick=()=>{ AU.init(); AU.ok(); if(matchMedia('(pointer:coarse)').matches){ try{ const d=document.documentElement; const fs=d.requestFullscreen?d.requestFullscreen({navigationUI:'hide'}):null; Promise.resolve(fs).then(()=>screen.orientation&&screen.orientation.lock&&screen.orientation.lock('landscape')).catch(()=>{}); }catch(_){} } $('#intro').classList.add('hidden'); setMode('learn'); setTimeout(()=>setHood(true),700); renderGarage(); $('#garage').classList.remove('hidden'); };
+ pickCar(CARS.find(x=>x.id===g)); };
+// اختيار سيارة (من الكراج أو أول دخول): ننتظر تجهيز الرسم لو لسا ما خلص
+function pickCar(c){ warmGate(()=>{ AU.init(); AU.ok(); if(G.lifted){ G.lifted=false; G.liftY=0; $('#bLift').classList.remove('on'); } stopEngine(); if(!(c.id===cfg.id&&car&&!G.firstPicked)) buildCar(c); G.firstPicked=true; setMode(mode==='build'?'work':mode); /* أول اختيار بعد التحميل لنفس السيارة: هي جاهزة ومسخّنة، ما نعيد بناءها */ setTimeout(()=>{ setHood(true); },500); if(!WALK.firstAuto){ WALK.firstAuto=true; setTimeout(()=>{ if(mode==='learn'&&!WALK.on){ walkOn(); placeAt('start'); } },900); } teach(`${c.emoji} هذي <b>${c.name}</b>: ${c.desc} (${c.driveTxt}).`,'',5000); }); }
+// شاشة الأوضاع: التعليمي (تلميحات ومقاس المفتاح) والحر (بدون تلميحات، تختار العدة بنفسك). تدخل الورشة مباشرة بالسيارة الحالية (بدون قائمة الكراج القديمة)
+function enterGame(pm){ AU.init(); AU.ok(); PLAYMODE=pm==='free'?'free':'learn'; store.set('ws_pm',PLAYMODE); const free=PLAYMODE==='free'; MECH&&MECH.setHints(!free); G.pro=free; store.set('ws_pro',G.pro);
+ if(matchMedia('(pointer:coarse)').matches){ try{ const d=document.documentElement; const fs=d.requestFullscreen?d.requestFullscreen({navigationUI:'hide'}):null; Promise.resolve(fs).then(()=>screen.orientation&&screen.orientation.lock&&screen.orientation.lock('landscape')).catch(()=>{}); }catch(_){} }
+ $('#intro').classList.add('hidden'); setMode('learn'); pickCar(cfg); }
+let PLAYMODE=store.get('ws_pm','learn');
+$('#bStart').onclick=()=>enterGame('learn');
+$('#bFree').onclick=()=>enterGame('free');
+$('#bIntroSet').onclick=()=>openSettings();
+$('#bIntroLib').onclick=()=>{ AU.init(); AU.click(); DEMO&&DEMO.openLibrary(); };
+// الخروج: نحفظ ونحاول نسكّر الصفحة، ولو المتصفح ما سمح تطلع رسالة وداع مع زر رجوع
+$('#bIntroExit').onclick=()=>{ AU.init(); AU.click(); try{ window.dispatchEvent(new Event('ws-exit')); }catch(_){} try{ window.close(); }catch(_){} setTimeout(()=>{ $('#bye').classList.remove('hidden'); },250); };
+$('#bByeBack').onclick=()=>{ $('#bye').classList.add('hidden'); };
 // الإعدادات
 const PAINTS=[[0xeef1f4,'أبيض'],[0x1b1d21,'أسود'],[0xb3121b,'أحمر'],[0x1d4fb8,'أزرق'],[0x9aa3ad,'فضي'],[0x0f6b47,'أخضر']];
 function renderSettings(){ const pc=M.paint.color.getHex(); const L=LEV(points); const pct=L.next?Math.round((points-L.from)/(L.next[0]-L.from)*100):100;
