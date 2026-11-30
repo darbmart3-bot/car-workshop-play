@@ -1,6 +1,7 @@
 // v5 — العزم وترتيب الربط
 // كل مسمار له عزم (نيوتن·متر) حسب القطعة، وبعض القطع لها ترتيب ربط إجباري (نجمة / من الوسط للأطراف).
 // ⚠️ القيم تقريبية لسيارة سيدان عادية (مو من كتالوج سيارة معيّنة). المرجع الحقيقي دايماً كتيب الشركة المصنّعة.
+// السلامة: كل قيمة تظهر للطالب معها تنبيه «قيمة تقريبية، راجع كتيب الصيانة أو المدرس»، وربط الزاوية (+90°) مكتوب «غير مفعّل» لين يتطبّق.
 // الربط يصير من لوحة: تضبط العزم، وتضغط المسامير بالترتيب. الترتيب الغلط = تنبيه (المسمار ما ينحسب). العزم الناقص/الزايد = تطلع القيمة الصحيحة.
 
 // pat: star = نجمة (المتقابل)، center = من الوسط للأطراف، any = بدون ترتيب. tol = السماح (0.1 = ±10%)
@@ -28,9 +29,9 @@ export const TORQUE = {
   'alternator:pulley': { nm: 110 }, 'alternator:rear': { nm: 5 },
   'engineBlock:valveCover': { nm: 10, pat: 'center', why: 'غطا البلوف من الوسط للأطراف عشان الجوان ما ينزاح.' },
   'engineBlock:camCaps': { nm: 13, pat: 'center', why: 'كباسات الكامة من الوسط للأطراف وبالتدريج، عشان العمود ينزل مستوي وما ينكسر.' },
-  'engineBlock:headBolts': { nm: 49, pat: 'center', note: 'بالكتيب الحقيقي بعدها +90° ثم +90° (ربط بالزاوية). هنا نتدرّب على المرحلة الأولى بس.', why: 'براغي الرأس من الوسط للأطراف (حلزوني)، عشان الرأس ينضغط على الجوان بالتساوي وما يتعوّج.' },
+  'engineBlock:headBolts': { nm: 49, pat: 'center', angle: '+90° ثم +90°', why: 'براغي الرأس من الوسط للأطراف (حلزوني)، عشان الرأس ينضغط على الجوان بالتساوي وما يتعوّج.' },
   'engineBlock:pan': { nm: 10, pat: 'center' },
-  'engineBlock:rodCaps': { nm: 30, note: 'بالكتيب الحقيقي بعدها +90°.' },
+  'engineBlock:rodCaps': { nm: 30, angle: '+90°' },
   'gearboxUnit:endCover': { nm: 18, pat: 'star' }, 'gearboxUnit:case': { nm: 29, pat: 'star', why: 'جسم القير بالنجمة عشان النصين يتطابقون وما يهرّب.' }, 'gearboxUnit:forks': { nm: 16 },
 };
 
@@ -63,6 +64,8 @@ export function createTorque(c) {
   #tqBox .val{font-size:calc(28px * var(--fz,1));font-weight:800;min-width:96px;text-align:center;direction:ltr;background:#1f2226;color:#ffd166;border-radius:8px;padding:2px 8px}
   #tqBox button{font:700 calc(14px * var(--fz,1)) Tajawal,sans-serif;border:0;border-radius:8px;padding:6px 10px;cursor:pointer;background:#3a3f46;color:#f3f1ec}
   #tqBox button.go{background:#f08a24;color:#1b1b1b}
+  #tqBox .approx{margin-top:4px;padding:4px 8px;border-radius:6px;background:#fff4e5;color:#8a4b08;font-size:calc(12.5px * var(--fz,1));font-weight:800}
+  #tqBox .angle{margin-top:4px;font-size:calc(12.5px * var(--fz,1));color:#5b6168}
   #tqBox .msg{min-height:3em;font-weight:700} #tqBox .msg.bad{color:#b3261e} #tqBox .msg.ok{color:#2e7d32}
   #tqBox svg{width:100%;height:auto;max-height:52vh;background:#e8e4da;border-radius:10px;touch-action:manipulation}
   #tqBox .bolt{cursor:pointer}
@@ -71,7 +74,7 @@ export function createTorque(c) {
   const box = document.createElement('div'); box.id = 'tqBox'; box.innerHTML = '<div class="bx"></div>'; document.body.appendChild(box);
   const AU = () => c.AU();
 
-  function spec(id) { const s = TORQUE[id]; return s ? { nm: s.nm, tol: s.tol || 0.1, pat: s.pat || 'any', why: s.why || '', note: s.note || '' } : null; }
+  function spec(id) { const s = TORQUE[id]; return s ? { nm: s.nm, tol: s.tol || 0.1, pat: s.pat || 'any', why: s.why || '', note: s.note || '', angle: s.angle || '' } : null; }
   // يفتح لوحة الربط. id = مفتاح القطعة أو 'وحدة:جزء'. يرجع false لو ما لها عزم (يكمل الربط العادي)
   function open({ id, title, n, size, hints, done, cancel }) {
     const s = spec(id); if (!s || !n) return false;
@@ -90,9 +93,9 @@ export function createTorque(c) {
     if (o.L.ordered) { const want = o.L.order[o.step]; if (i !== want) { T.wrongOrder++; c.wrong && c.wrong();
       msg(`⚠️ <b>ترتيب غلط!</b> ${s.pat === 'star' ? 'هالقطعة تنربط <b>بالنجمة</b> (المسمار المقابل)' : 'هالقطعة تنربط <b>من الوسط للأطراف</b>'}.${o.hints ? ` المسمار الصحيح الحين رقم <b>${o.step + 1}</b> (معلّم بالبرتقالي).` : ''}${s.why ? '<br>' + s.why : ''}`, 'bad'); AU() && AU().bad && AU().bad(); render(); return 'order'; } }
     if (o.val < lo || o.val > hi) { T.wrongTorque++; c.wrong && c.wrong(); const under = o.val < lo;
-      msg(`⚠️ <b>العزم ${under ? 'ناقص' : 'زايد'}:</b> حطيت ${o.val} N·m، <b>الصحيح ${s.nm} N·m</b> (±${Math.round(s.tol * 100)}%).${under ? ' الناقص يخلّي المسمار يرتخي مع الاهتزاز.' : ' الزايد يمط المسمار أو يقطع السن.'}`, 'bad'); AU() && AU().bad && AU().bad(); render(); return under ? 'under' : 'over'; }
+      msg(`⚠️ <b>العزم ${under ? 'ناقص' : 'زايد'}:</b> حطيت ${o.val} N·m، <b>الصحيح ${s.nm} N·m</b> (±${Math.round(s.tol * 100)}%) <i>(قيمة تقريبية، راجع كتيب الصيانة أو المدرس)</i>.${under ? ' الناقص يخلّي المسمار يرتخي مع الاهتزاز.' : ' الزايد يمط المسمار أو يقطع السن.'}`, 'bad'); AU() && AU().bad && AU().bad(); render(); return under ? 'under' : 'over'; }
     o.doneB[i] = true; o.step++; AU() && AU().torque && AU().torque();
-    if (o.step >= o.n) { msg(`✅ انربطت كلها على ${o.val} N·m${o.L.ordered ? ' وبالترتيب الصحيح' : ''}.`, 'ok'); render(); const title = o.title, nm = o.val; setTimeout(() => { close(true); c.toast && c.toast(`✔️ «${title}» انربطت بالعزم ${nm} N·m`); }, 450); return 'done'; }
+    if (o.step >= o.n) { msg(`✅ انربطت كلها على ${o.val} N·m (قيمة تقريبية)${o.L.ordered ? ' وبالترتيب الصحيح' : ''}.${o.s.angle ? ` ربط الزاوية (${o.s.angle}) غير مفعّل بعد.` : ''}`, 'ok'); render(); const title = o.title, nm = o.val; setTimeout(() => { close(true); c.toast && c.toast(`✔️ «${title}» انربطت بالعزم ${nm} N·m (قيمة تقريبية)`); }, 450); return 'done'; }
     msg(`✔️ مسمار ${o.step} من ${o.n}${o.L.ordered && o.hints ? ` — اللي بعده رقم ${o.step + 1}` : ''}`, 'ok'); render(); return 'ok';
   }
   function render() {
@@ -105,6 +108,8 @@ export function createTorque(c) {
     box.querySelector('.bx').innerHTML = `<h3>🔧 ربط «${o.title}» بالعزم</h3>
       <div><div style="font-size:.9em;opacity:.8">مفتاح عزم${o.size ? ' + لقمة ' + o.size + ' مم' : ''} · ${o.n} ${o.n > 1 ? 'مسامير' : 'مسمار'}</div>
         ${o.hints ? `<div>المطلوب: <b>${s.nm} N·m</b> (±${Math.round(s.tol * 100)}%)${L.ordered ? ` · الترتيب: <b>${s.pat === 'star' ? 'نجمة (المتقابل)' : 'من الوسط للأطراف'}</b>` : ''}</div>` : '<div style="opacity:.8">وضع الهندسة: ارجع للكتيب للعزم والترتيب.</div>'}
+        ${o.hints ? '<div class="approx">⚠️ قيمة تقريبية، راجع كتيب الصيانة أو المدرس.</div>' : ''}
+        ${s.angle ? `<div class="angle">↻ ربط الزاوية بعدها (${s.angle}): <b>غير مفعّل</b> بعد (الربط هنا للمرحلة الأولى بس).</div>` : ''}
         ${s.note ? `<div style="font-size:.85em;opacity:.8">${s.note}</div>` : ''}
         <div class="set" style="margin:8px 0"><button data-tq="-10">−10</button><button data-tq="-1">−1</button><span class="val">${o.val} N·m</span><button data-tq="+1">+1</button><button data-tq="+10">+10</button></div>
         <div class="msg ${T.msgCls}">${T.msg}</div>
