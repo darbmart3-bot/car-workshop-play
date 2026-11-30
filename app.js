@@ -110,14 +110,48 @@ function applyQuality(q){ quality=q; const qn=document.getElementById('qNow'); i
 let shKey='';
 function updStaticShadow(){ if(quality!=='low') return; const k=[G.liftY.toFixed(3),G.hood.toFixed(3),car&&car.visible,car&&car.position.x.toFixed(2),car&&car.position.z.toFixed(2),PROXY.shape,WORLD.doors.map(d=>d.open.toFixed(2)).join(',')].join('|'); if(k!==shKey){ shKey=k; sun.shadow.needsUpdate=true; } }
 // تسخين: نرسم كل شي مرة وحدة (حتى اللي برا مجال الرؤية) عشان الشيدرات تتجمّع والأشكال توصل كرت الشاشة قبل اللعب، بدل ما يعلق أول مرة نشوفها
-// الشيدرات تتجمّع بالتوازي (compileAsync) والصفحة ما تتجمد؛ وقتها نوقف الرسم (تبقى آخر صورة) عشان ما نستخدم شيدر لسا ما خلص
-// مرتين: مرة بإضاءة العرض العادي (السيارة التفصيلية وأنوارها) ومرة بإضاءة المشي (النسخة المدمجة بدون أنوار السيارة)، لأن عدد الأنوار يغيّر الشيدر
-async function prewarm(){ const t0=performance.now(); PREWARM.busy=true; const L=camera.layers.mask; const cb=1<<CAR_LAYER, pb=1<<PROXY_LAYER, masks=[(L|cb)&~pb,(L|pb)&~cb];
- try{ for(const mk of masks){ camera.layers.mask=mk; if(renderer.compileAsync) await Promise.race([renderer.compileAsync(scene,camera),new Promise(r=>setTimeout(()=>{ PREWARM.timeouts=(PREWARM.timeouts||0)+1; r(); },6000))]); else renderer.compile(scene,camera); }   // حد أمان 6 ثواني: لو التجميع المتوازي ما خلص لأي سبب، نكمل (ما يتجمد الرسم للأبد) PREWARM.asyncMs=Math.round(performance.now()-t0);
- const saved=[]; scene.traverse(o=>{ if(o.frustumCulled&&(o.isMesh||o.isLine||o.isPoints||o.isSprite)){ saved.push(o); o.frustumCulled=false; } });
- const a=performance.now(); for(const mk of masks){ camera.layers.mask=mk; sun.shadow.needsUpdate=true; renderer.render(scene,camera); } PREWARM.renderMs=Math.round(performance.now()-a); saved.forEach(o=>o.frustumCulled=true); }catch(e){ console.warn('prewarm',e); }
- camera.layers.mask=L; PREWARM.busy=false; PREWARM.n++; PREWARM.ms=Math.round(performance.now()-t0); }
-const PREWARM={n:0,ms:0,busy:false};
+// تجهيز الرسم بالخلفية: شاشة البداية تظهر فوراً، والشيدرات تتجمّع وانت تتفرج على القائمة (الصفحة ما تتجمد).
+// (1) تجميع على دفعات صغيرة: نسخ خفيفة (تشارك نفس الشكل والخامة) من كل نوع خامة، بكاميرا وهمية بنفس طبقات الإضاءة، فما نلمس الكاميرا الحقيقية. مرتين: إضاءة العرض العادي (السيارة وأنوارها) وإضاءة المشي (النسخة المدمجة)، لأن عدد الأنوار يغيّر الشيدر.
+// (2) رسمة وحدة للمشهد كامل (بالحالتين) عشان الأشكال والصور تنرفع لكرت الشاشة قبل اللعب. اللعب ما يبدأ إلا بعد ما يخلص (لو لسا، تطلع شاشة «نجهّز الرسم» مع النسبة).
+const PREWARM={n:0,ms:0,busy:false,done:false,pending:0,progress:0,jobs:0,phaseA:0,phaseB:0,overlay:false,slow:[]};
+const wslow=(label,t)=>{ const d=Math.round(performance.now()-t); if(d>150&&PREWARM.slow.length<20) PREWARM.slow.push(label+' '+d+'ms'); };   // قياس: أي جزء ياخذ أكثر من 150 مللي ثانية
+const WARMED=new Set(); let warmChain=Promise.resolve();
+const idle=ms=>new Promise(r=>setTimeout(r,ms));
+function warmClone(o){ let c; if(o.isInstancedMesh){ c=new THREE.InstancedMesh(o.geometry,o.material,1); if(o.instanceColor) c.instanceColor=o.instanceColor; } else if(o.isSprite) c=new THREE.Sprite(o.material); else c=new o.constructor(o.geometry,o.material); c.castShadow=o.castShadow; c.receiveShadow=o.receiveShadow; return c; }
+function warmUi(){ const E=document.getElementById('load'); if(PREWARM.overlay&&E){ if(PREWARM.pending>0){ E.classList.remove('hidden'); E.textContent='⏳ نجهّز الرسم… '+Math.round(PREWARM.progress*100)+'%'; } else { E.classList.add('hidden'); PREWARM.overlay=false; } } const w=document.getElementById('warmPct'); if(w) w.textContent=PREWARM.pending>0?Math.round(PREWARM.progress*100)+'%':''; }
+async function warmCompile(){ const tr0=performance.now(); const reps=new Map();
+ scene.traverse(o=>{ if(!(o.isMesh||o.isLine||o.isPoints||o.isSprite)||!o.material) return; const m=o.material, mid=Array.isArray(m)?m.map(x=>x.uuid).join('+'):m.uuid;
+  const k=mid+'|'+(o.isInstancedMesh?(o.instanceColor?'IC':'I'):o.isLine?'L':o.isPoints?'P':o.isSprite?'S':'M')+(o.receiveShadow?'r':'')+(o.castShadow?'c':'')+(o.geometry&&o.geometry.attributes&&o.geometry.attributes.color?'v':''); if(!reps.has(k)) reps.set(k,o); });
+ const L=camera.layers.mask, cb=1<<CAR_LAYER, pb=1<<PROXY_LAYER, masks=[(L|cb)&~pb,(L|pb)&~cb], jobs=[];
+ masks.forEach((mk,i)=>reps.forEach((o,k)=>{ const kk=k+'|'+i; if(!WARMED.has(kk)) jobs.push({mk,o,kk}); }));
+ wslow('collect reps',tr0); PREWARM.jobs=jobs.length; const cam=new THREE.PerspectiveCamera(), progs=new Set(); let done=0, tb=performance.now();
+ // كل خامة لحالها، وكل 30 مللي ثانية نترك الصفحة ترد (عشان اللمس والقائمة ما يتجمدون)
+ const live=new Set(), nProg=()=>renderer.info.programs.length;
+ for(const j of jobs){ cam.layers.mask=j.mk;
+  // ما نخلي أكثر من 3 شيدرات جديدة تتجمّع بنفس الوقت: لو كثرت، كرت الشاشة ينشغل والصفحة ما ترد
+  while(live.size>=3){ for(const pr of live) if(pr.isReady()) live.delete(pr); if(live.size>=3){ await idle(25); tb=performance.now(); } }
+  const n0=nProg();
+  const tj=performance.now(); try{ const ms=renderer.compile(warmClone(j.o),cam,scene); if(ms) ms.forEach(m=>{ const pr=renderer.properties.get(m).currentProgram; if(pr){ progs.add(pr); if(nProg()>n0) live.add(pr); } }); }catch(e){ console.warn('warm',e); }
+  wslow('compile '+((Array.isArray(j.o.material)?j.o.material[0]:j.o.material).type)+(j.o.isInstancedMesh?'/inst':''),tj); WARMED.add(j.kk); done++;
+  if(performance.now()-tb>30){ PREWARM.progress=0.85*done/jobs.length; warmUi(); await idle(0); tb=performance.now(); } }
+ // كرت الشاشة يكمّل الربط بالتوازي؛ نتأكد إنه خلص بفحص ما يوقف الصفحة (حد أقصى 60 ثانية)
+ const total=progs.size||1, t1=performance.now();
+ while(progs.size&&performance.now()-t1<60000){ const tp=performance.now(); for(const pr of progs){ if(pr.isReady()) progs.delete(pr); if(performance.now()-tb>30) break; } wslow('isReady-poll',tp); PREWARM.progress=0.85+0.15*(1-progs.size/total); warmUi(); await idle(40); tb=performance.now(); } }
+async function warmRender(){ const L=camera.layers.mask, cb=1<<CAR_LAYER, pb=1<<PROXY_LAYER, masks=[(L|cb)&~pb,(L|pb)&~cb];
+ // نرسم المشهد على دفعات صغيرة (بقية الأشكال مخفية مؤقتاً) عشان رفع الأشكال والصور لكرت الشاشة ما يصير دفعة وحدة طويلة
+ const list=[]; scene.traverse(o=>{ if((o.isMesh||o.isLine||o.isPoints||o.isSprite)&&o.visible) list.push(o); });
+ const culled=list.filter(o=>o.frustumCulled); culled.forEach(o=>o.frustumCulled=false); list.forEach(o=>o.visible=false);
+ try{ for(const mk of masks){ for(let i=0;i<list.length;){ const tr=performance.now(), batch=[]; while(i<list.length&&batch.length<25) batch.push(list[i++]);
+    batch.forEach(o=>o.visible=true); camera.layers.mask=mk; sun.shadow.needsUpdate=true; renderer.render(scene,camera); camera.layers.mask=L; batch.forEach(o=>o.visible=false); wslow('render batch m'+mk,tr); await idle(0); } } }
+ catch(e){ console.warn('warmRender',e); }
+ list.forEach(o=>o.visible=true); culled.forEach(o=>o.frustumCulled=true); camera.layers.mask=L; }
+function startWarm(){ PREWARM.pending++; PREWARM.busy=true; PREWARM.done=false; window.__warmDone=false; PREWARM.progress=0;
+ warmChain=warmChain.then(async()=>{ const t0=performance.now(); let wg=null;
+  try{ const tq=performance.now(); if(car){ car.updateMatrixWorld(true); wg=proxyWarmup(); } wslow('proxyWarmup',tq); const a=performance.now(); await warmCompile(); PREWARM.phaseA=Math.round(performance.now()-a); await idle(0); const b=performance.now(); await warmRender(); PREWARM.phaseB=Math.round(performance.now()-b); if(wg) wg.visible=false; }catch(e){ console.warn('prewarm',e); }
+  PREWARM.pending--; PREWARM.n++; PREWARM.ms=Math.round(performance.now()-t0); if(PREWARM.pending===0){ PREWARM.busy=false; PREWARM.done=true; PREWARM.progress=1; window.__warmDone=true; } warmUi(); });
+ warmUi(); return warmChain; }
+// بوابة الدخول للعب: لو التجهيز ما خلص تطلع شاشة «نجهّز الرسم» لين يخلص، وبعدين نكمل
+function warmGate(cb){ if(PREWARM.pending===0){ cb(); return; } PREWARM.overlay=true; warmUi(); warmChain.then(()=>cb()); }
 applyQuality(quality);
 
 const STD=(c,m,r,o={})=>new THREE.MeshStandardMaterial(Object.assign({color:c,metalness:m,roughness:r},o));
@@ -233,9 +267,9 @@ function mergeCar(root){ const t0=performance.now(); root.updateMatrixWorld(true
  partHits.length=0; hitSet.forEach(m=>partHits.push(m));
  let after=0; root.traverse(o=>{ if(o.isMesh) after++; });
  Object.assign(MERGE_STATS,{before,after,merged,groups,ms:Math.round(performance.now()-t0)}); return MERGE_STATS; }
-function buildCar(c){ MECH&&MECH.reset(); buildCar0(c); if(store.get('ws_merge',true)) mergeCar(car); tagCarLayer(); PROXY.sig=''; PROXY.shape=''; PROXY.job=null; if(window.__qReady) carReady(); }
+function buildCar(c){ MECH&&MECH.reset(); buildCar0(c); if(store.get('ws_merge',true)) mergeCar(car); tagCarLayer(); PROXY.sig=''; PROXY.shape=''; PROXY.job=null; if(window.__qReady){ PREWARM.overlay=true; carReady(); } }
 // بعد بناء السيارة (وقت الاختيار من القائمة، مو وسط اللعب): نبني نسختها المدمجة مرة وحدة ونسخّن الرسم
-async function carReady(){ if(!car) return; car.updateMatrixWorld(true); const wg=proxyWarmup(); await prewarm(); wg.visible=false; }
+function carReady(){ return startWarm(); }
 /* ---- نسخة مدمجة كاملة للسيارة وقت المشي والسيارة واقفة (نفس الخامات = نفس الشكل) ---- */
 // أي تغيير (فك قطعة، رافعة، كبوت، تشغيل، تمييز، حركة) يرجّع السيارة التفصيلية فوراً.
 const CAR_LAYER=1, PROXY_LAYER=2;
@@ -1616,7 +1650,7 @@ function renderGarage(){ $('#garBody').innerHTML=`<div class="h2"><b>🚗 الك
  <div class="note">كل السيارات فيها نفس المنظومات الـ12. الجيب فيه دفع رباعي (كردان ودفرنس خلفي).</div>`; }
 $('#bCar').onclick=()=>{ AU.init(); AU.click(); renderGarage(); $('#garage').classList.remove('hidden'); };
 $('#garage').onclick=e=>{ if(e.target.id==='garage') return $('#garage').classList.add('hidden'); const t=e.target.closest('[data-g]'); if(!t) return; const g=t.dataset.g; $('#garage').classList.add('hidden'); if(g==='close') return;
- const c=CARS.find(x=>x.id===g); AU.init(); AU.ok(); if(G.lifted){ G.lifted=false; G.liftY=0; $('#bLift').classList.remove('on'); } stopEngine(); if(!(c.id===cfg.id&&car&&!G.firstPicked)) buildCar(c); G.firstPicked=true; setMode(mode==='build'?'work':mode); /* أول اختيار بعد التحميل لنفس السيارة: هي جاهزة ومسخّنة، ما نعيد بناءها */ setTimeout(()=>{ setHood(true); },500); if(!WALK.firstAuto){ WALK.firstAuto=true; setTimeout(()=>{ if(mode==='learn'&&!WALK.on){ walkOn(); placeAt('start'); } },900); } teach(`${c.emoji} هذي <b>${c.name}</b>: ${c.desc} (${c.driveTxt}).`,'',5000); };
+ const c=CARS.find(x=>x.id===g); warmGate(()=>{ AU.init(); AU.ok(); if(G.lifted){ G.lifted=false; G.liftY=0; $('#bLift').classList.remove('on'); } stopEngine(); if(!(c.id===cfg.id&&car&&!G.firstPicked)) buildCar(c); G.firstPicked=true; setMode(mode==='build'?'work':mode); /* أول اختيار بعد التحميل لنفس السيارة: هي جاهزة ومسخّنة، ما نعيد بناءها */ setTimeout(()=>{ setHood(true); },500); if(!WALK.firstAuto){ WALK.firstAuto=true; setTimeout(()=>{ if(mode==='learn'&&!WALK.on){ walkOn(); placeAt('start'); } },900); } teach(`${c.emoji} هذي <b>${c.name}</b>: ${c.desc} (${c.driveTxt}).`,'',5000); }); };
 $('#bTour').onclick=()=>{ $('#bStart').onclick(); setTimeout(()=>{ const b=document.querySelector(`[data-g="${cfg.id}"]`); if(b) b.click(); setTimeout(()=>{ DEMO&&DEMO.startTour(); },1300); },300); };
 $('#bStart').onclick=()=>{ AU.init(); AU.ok(); if(matchMedia('(pointer:coarse)').matches){ try{ const d=document.documentElement; const fs=d.requestFullscreen?d.requestFullscreen({navigationUI:'hide'}):null; Promise.resolve(fs).then(()=>screen.orientation&&screen.orientation.lock&&screen.orientation.lock('landscape')).catch(()=>{}); }catch(_){} } $('#intro').classList.add('hidden'); setMode('learn'); setTimeout(()=>setHood(true),700); renderGarage(); $('#garage').classList.remove('hidden'); };
 // الإعدادات
@@ -1816,7 +1850,8 @@ addEventListener('resize',applySheet);
 buildCar(cfg); addPts(0);
 setXray(false); applySheet(); renderLearn(); camHome();
 // الشيدرات تتجمّع بالتوازي (بدون ما تتجمد شاشة التحميل) وبعدين نسخّن الرسم ونخفي شاشة التحميل
-(async()=>{ await carReady(); $('#load').classList.add('hidden'); window.__qReady=true; icons(); })();
+// شاشة البداية تظهر فوراً (ما ننتظر التجهيز): التجهيز يمشي بالخلفية وانت تتفرج على القائمة
+$('#load').classList.add('hidden'); window.__qReady=true; icons(); startWarm();
 requestAnimationFrame(frame);
 function gotoSpot(id){ if(!WORLD.spawns[id]) return false; if(mode==='drive') setMode('learn'); if(!WALK.on) walkOn(); return placeAt(id); }
 // قياس على الجوال: أضف ?fps=1 للرابط → عدّاد إطارات (متوسط ثانية) + أوامر الرسم، أعلى يسار الشاشة. ما يشتغل بدون الإضافة
@@ -1829,4 +1864,4 @@ DEMO=createDemo({THREE,scene,camera,ITEMS,WORLD,store,INTER,ITEM_OF,WALK:()=>WAL
 WO=createWorkOrders({THREE,store,INTER,PARTS:()=>PARTS,MECH:()=>MECH,G:()=>G,DEMO:()=>DEMO,cfg:()=>cfg,CARS:()=>CARS,WALK:()=>WALK,toast,teach,addPts,AU:()=>AU});
 MEAS=createMeasure({store,ITEMS,MECH:()=>MECH,PARTS:()=>PARTS,DEMO:()=>DEMO,cfg:()=>cfg,teach,toast,AU:()=>AU});
 const _bc=o=>{ const c=new THREE.Box3().setFromObject(o).getCenter(V()); return {x:c.x,y:c.y,z:c.z}; };
-window.__ws={get MEAS(){return MEAS;},get TQ(){return TQ;},get DEMO(){return DEMO;},get WO(){return WO;},QG,qGov,PREWARM,prewarm,MECH,boxOfPart:k=>_bc(PARTS[k].g),boxOfObj:_bc,ITEM_OF,BENCH_UNITS,LEVEL_OF,auditScene,standsUnder,startEngine,stopEngine,FASTENERS,boltOf,wrenchFits,boltHint,ITEMS,renderHotbar,PROXY,buildProxy,carStable,setProxy,MERGE_STATS,mergeCar,protectedSet,get partHits(){return partHits;},world:WORLD,gotoSpot,placeAt,interact,findTarget,INTER,underCar,carCollider,renderer,scene,get car(){return car;},camera,controls,G,PARTS:()=>PARTS,setMode,buildCar:id=>buildCar(CARS.find(c=>c.id===id)),selectSensor:id=>selectSensor(byId(id)),fixTool,pickSensor:id=>pickSensor(byId(id)),tryPlace,B,get R(){return R;},get Q(){return Q;},get J(){return J;},startQuiz,answer,setLift,setHood,setXray,strokesDemo,setInner,newCase,startJob:id=>startJob(JOBS.find(j=>j.id===id)||sensorJob(byId(id))),doStep,openSys,openComp,startSysAnim,freeTap,removePart,installPart,canRemove:k=>canRemove(PARTS[k]),canInstall:k=>canInstall(PARTS[k]),JOBS,DRV,WALK,startDemo,clutchDemo,walkOn,walkOff,setGear,setAP,driveStart,setTrans,startLesson,LESSONS,setPanel,applyQuality,get quality(){return quality;},get mode(){return mode;},get demoOn(){return demoOn;},KEYS,ghostGB,updDrive,get busy(){return busy;}};
+window.__ws={startWarm,warmGate,get MEAS(){return MEAS;},get TQ(){return TQ;},get DEMO(){return DEMO;},get WO(){return WO;},QG,qGov,PREWARM,MECH,boxOfPart:k=>_bc(PARTS[k].g),boxOfObj:_bc,ITEM_OF,BENCH_UNITS,LEVEL_OF,auditScene,standsUnder,startEngine,stopEngine,FASTENERS,boltOf,wrenchFits,boltHint,ITEMS,renderHotbar,PROXY,buildProxy,carStable,setProxy,MERGE_STATS,mergeCar,protectedSet,get partHits(){return partHits;},world:WORLD,gotoSpot,placeAt,interact,findTarget,INTER,underCar,carCollider,renderer,scene,get car(){return car;},camera,controls,G,PARTS:()=>PARTS,setMode,buildCar:id=>buildCar(CARS.find(c=>c.id===id)),selectSensor:id=>selectSensor(byId(id)),fixTool,pickSensor:id=>pickSensor(byId(id)),tryPlace,B,get R(){return R;},get Q(){return Q;},get J(){return J;},startQuiz,answer,setLift,setHood,setXray,strokesDemo,setInner,newCase,startJob:id=>startJob(JOBS.find(j=>j.id===id)||sensorJob(byId(id))),doStep,openSys,openComp,startSysAnim,freeTap,removePart,installPart,canRemove:k=>canRemove(PARTS[k]),canInstall:k=>canInstall(PARTS[k]),JOBS,DRV,WALK,startDemo,clutchDemo,walkOn,walkOff,setGear,setAP,driveStart,setTrans,startLesson,LESSONS,setPanel,applyQuality,get quality(){return quality;},get mode(){return mode;},get demoOn(){return demoOn;},KEYS,ghostGB,updDrive,get busy(){return busy;}};
